@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMART MIND - Deriv Bot</title>
+<style>
+body{background:#0a0e1a;color:white;font-family:Arial;text-align:center;margin:0;padding:15px}
+.card{background:#1a2033;padding:15px;border-radius:15px;margin:10px 0}
+button{padding:12px 20px;border:none;border-radius:10px;font-weight:bold;cursor:pointer}
+.green{background:#00c853;color:white}
+.red{background:#ff1744;color:white}
+.blue{background:#2962ff;color:white}
+input,select{padding:10px;width:90%;margin:5px;border-radius:8px;border:none}
+</style>
+</head>
+<body>
+<h2>🧠 SMART MIND</h2>
+<div class="card">
+<p id="balance">Balance: Not logged in</p>
+<button class="blue" onclick="login()">LOGIN WITH DERIV</button>
+<button onclick="logout()">Logout</button>
+</div>
+
+<div class="card">
+<h3>Load or build your bot</h3>
+<p>Quick Strategy</p>
+<select id="strategy">
+<option value="martingale">Martingale - Double on loss</option>
+<option value="dalembert">D'Alembert</option>
+<option value="flat">Flat - Same stake</option>
+</select>
+<select id="market">
+<option value="R_100">Volatility 100 (1s)</option>
+<option value="R_50">Volatility 50</option>
+<option value="R_10">Volatility 10</option>
+</select>
+<select id="type">
+<option value="DIGITOVER">Over</option>
+<option value="DIGITUNDER">Under</option>
+<option value="DIGITEVEN">Even</option>
+<option value="DIGITODD">Odd</option>
+<option value="DIGITMATCH">Matches</option>
+<option value="DIGITDIFF">Differs</option>
+</select>
+<input id="barrier" type="number" value="5" placeholder="Barrier 0-9">
+<input id="stake" type="number" value="1" placeholder="Stake $">
+<input id="duration" type="number" value="5" placeholder="Duration ticks">
+<p id="status">Bot is not running</p>
+<p id="profit">Total Profit: $0.00</p>
+<button id="runBtn" class="green" onclick="toggleBot()">▶ RUN</button>
+</div>
+
+<script>
+const APP_ID = "35eXx1Y4Dz704K6zsuen";
+let ws = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${APP_ID}`);
+let token = localStorage.getItem("deriv_token") || new URLSearchParams(location.search).get("token1");
+if(token){ localStorage.setItem("deriv_token", token); history.replaceState({}, "", "/"); }
+let isRunning=false, stake=1, baseStake=1, totalProfit=0;
+
+ws.onopen = ()=>{ if(token) ws.send(JSON.stringify({authorize: token})); };
+
+ws.onmessage = (msg)=>{
+  let d = JSON.parse(msg.data);
+  if(d.authorize) ws.send(JSON.stringify({balance:1}));
+  if(d.balance) document.getElementById("balance").innerText = "Balance: $" + d.balance.balance + " " + d.balance.currency;
+  if(d.proposal){ 
+    ws.send(JSON.stringify({buy: d.proposal.id, price: parseFloat(document.getElementById("stake").value)}));
+  }
+  if(d.buy){ ws.send(JSON.stringify({proposal_open_contract:1, contract_id: d.buy.contract_id})); }
+  if(d.proposal_open_contract){
+    let c = d.proposal_open_contract;
+    if(c.is_sold){
+      let profit = c.profit;
+      totalProfit += profit;
+      document.getElementById("profit").innerText = "Total Profit: $" + totalProfit.toFixed(2);
+      let strat = document.getElementById("strategy").value;
+      let curStake = parseFloat(document.getElementById("stake").value);
+      if(profit < 0){
+        if(strat==="martingale") document.getElementById("stake").value = (curStake*2.1).toFixed(2);
+        if(strat==="dalembert") document.getElementById("stake").value = (curStake+1).toFixed(2);
+      } else {
+        if(strat!=="flat") document.getElementById("stake").value = baseStake;
+      }
+      if(isRunning) setTimeout(runOneTrade, 1000);
+    }
+  }
+};
+
+function login(){
+  window.location.href = `https://oauth.deriv.com/oauth2/authorize?app_id=${APP_ID}`;
+}
+function logout(){ localStorage.removeItem("deriv_token"); location.reload(); }
+function toggleBot(){
+  if(!token) return alert("Login first!");
+  isRunning = !isRunning;
+  document.getElementById("runBtn").innerText = isRunning ? "■ STOP" : "▶ RUN";
+  document.getElementById("runBtn").className = isRunning ? "red" : "green";
+  document.getElementById("status").innerText = isRunning ? "Bot is running..." : "Bot is not running";
+  if(isRunning){ baseStake = parseFloat(document.getElementById("stake").value); runOneTrade(); }
+}
+function runOneTrade(){
+  if(!isRunning) return;
+  ws.send(JSON.stringify({
+    proposal:1,
+    contract_type: document.getElementById("type").value,
+    symbol: document.getElementById("market").value,
+    barrier: document.getElementById("barrier").value,
+    amount: parseFloat(document.getElementById("stake").value),
+    basis:"stake", currency:"USD",
+    duration: parseInt(document.getElementById("duration").value),
+    duration_unit:"t"
+  }));
+}
+</script>
+</body>
+</html>
