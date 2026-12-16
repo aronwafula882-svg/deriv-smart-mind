@@ -51,7 +51,7 @@ input,select{padding:10px;width:90%;margin:5px;border-radius:8px;border:none}
 </div>
 
 <script>
-const APP_ID = "35eXx1Y4Dz704K6zsuen";
+const APP_ID = "35eXsxlY4Dz704K6zsuen";
 let ws = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${APP_ID}`);
 let token = localStorage.getItem("deriv_token") || new URLSearchParams(location.search).get("token1");
 if(token){ localStorage.setItem("deriv_token", token); history.replaceState({}, "", "/"); }
